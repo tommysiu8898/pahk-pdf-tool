@@ -49,12 +49,27 @@ jobs:
         run: |
           set "PATH=C:\PAHK_Tool\runtime;C:\PAHK_Tool\runtime\Library\bin;%PATH%"
           C:\PAHK_Tool\runtime\python.exe -X utf8 -c "import os,sys;sys.path.insert(0,r'C:\PAHK_Tool\app');import pahk_tool;import pymupdf as f;import glob;p=glob.glob(r'D:\PAHK\2_Final_PDF\*.pdf')[0];d=f.open(p);print('pages',d.page_count);print('cover:',d[0].get_text()[:300]);hits={q:[i for i in range(d.page_count) if d[i].search_for(q)] for q in ['开户申请表','開戶申請表','广州恒信贸易有限公司','廣州恆信貿易有限公司','PAHK-ZH-2026-0002']};print(hits);print('fonts',[x[3] for x in d.get_page_fonts(0)]);sys.exit(0 if all(hits.values()) else 1)"
+      - name: Watch mode via Run_Watch.bat picks up a new file
+        shell: pwsh
+        run: |
+          $p = Start-Process cmd -ArgumentList '/c','C:\PAHK_Tool\Run_Watch.bat > watch.txt 2>&1' -PassThru -WindowStyle Hidden
+          Start-Sleep 5
+          Copy-Item "C:\PAHK_Tool\sample\*.pdf" "D:\PAHK\1_Kofax_Export\WATCH-0001.pdf"
+          Copy-Item "C:\PAHK_Tool\sample\*.xml" "D:\PAHK\1_Kofax_Export\WATCH-0001.xml"
+          $ok = $false
+          for ($i = 0; $i -lt 24; $i++) { Start-Sleep 5; if (Test-Path D:\PAHK\2_Final_PDF\WATCH-0001.pdf) { $ok = $true; break } }
+          taskkill /T /F /PID $p.Id | Out-Null
+          Get-Content watch.txt -Encoding utf8
+          if (-not $ok) { throw "watch mode did not produce output" }
+      - name: Collect outputs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force results | Out-Null
+          Copy-Item -Recurse -ErrorAction SilentlyContinue D:\PAHK\2_Final_PDF, D:\PAHK\logs, D:\PAHK\9_Error results\
+          Copy-Item -ErrorAction SilentlyContinue selftest.txt, once.txt, watch.txt results\
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: output-${{ matrix.os }}
-          path: |
-            D:\PAHK\2_Final_PDF
-            D:\PAHK\logs
-            D:\PAHK\9_Error
-            selftest.txt
+          path: results
