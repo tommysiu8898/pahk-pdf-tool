@@ -1,0 +1,68 @@
+﻿PAHK PDF 後處理工具 v1.0 — 安裝及使用說明
+平安銀行（香港）開戶文件掃描項目
+=====================================================================
+
+一、這個工具做甚麼
+  Kofax Express 匯出 PDF 之後，本工具自動：
+  1. 繁簡 OCR：每頁分別用繁體、簡體兩個模型辨識，選較準的一個作文字層
+  2. 繁簡互搜：加一層繁簡轉換文字，用「開戶」或「开户」都搜得到
+  3. 自動封面：讀取與 PDF 同名的索引檔，生成封面（索引欄位＋頁數）放在第一頁
+  影像本身不會被修改。全部在本機離線運作，不連網，不需要管理員權限。
+
+二、給 IT：安裝
+  1. 系統要求：Windows 10 / 11 64 位元，可用磁碟空間約 1 GB
+  2. 把 PAHK_PDF_Tool_v1.0_win64.zip 解壓到 C:\PAHK_Tool
+     （路徑建議用英文，不要放在桌面或有中文的資料夾）
+  3. 用記事本打開 config.ini，在 [folders] 設定 5 個資料夾路徑（不存在會自動建立）
+       input  = Kofax Express 匯出資料夾
+       output = 最終 PDF 資料夾
+       done   = 已處理原始檔存放處
+       error  = 處理失敗檔案存放處
+       log    = 每日處理記錄
+  4. 雙擊 Self_Test.bat。看到「自我測試通過」即安裝成功
+  5. （可選）開機自動監控：用「工作排程器」建立登入時執行 C:\PAHK_Tool\Run_Watch.bat，
+     或在命令提示字元執行：
+       schtasks /create /tn "PAHK PDF Tool" /tr "C:\PAHK_Tool\Run_Watch.bat" /sc onlogon
+  6. 移除：刪除 C:\PAHK_Tool 資料夾即可，不寫入登錄檔，不安裝系統服務
+  * 防毒軟件如攔截 python.exe 或 tesseract.exe，請把 C:\PAHK_Tool 加入例外
+
+三、給 IT：Kofax Express 設定
+  1. Export → Multipage → 檔案類型 PDF
+  2. PDF Setup → OCR 分頁：關閉 OCR（OCR 由本工具做）
+  3. Index 組 → Document index files：選「One per document」
+     檔名與 PDF 相同（兩者都用同一個索引欄位命名，例如「檔號」）
+     檔案類型 XML 或 TXT，編碼 UTF16 或 UTF-8 都可以
+  4. 匯出位置 = config.ini 的 input 資料夾
+  5. 用一批測試文件匯出一次，檢查 input 資料夾內每個 PDF 都有一個同名的索引檔
+  * 如索引檔欄位名與 config.ini [cover_fields] 不同，請把 [cover_fields] 左邊的欄位名
+    改成索引檔實際的欄位名（右邊是封面顯示名稱）
+
+四、給操作員：日常使用
+  方法 A（建議）：上班時雙擊 Run_Watch.bat，視窗保持開啟。Kofax 一匯出，工具會在
+                   約 30 秒後自動處理。下班時關閉視窗。
+  方法 B：Kofax 匯出完一批後，雙擊 Run_Once.bat，處理完按任意鍵關閉。
+  每日檢查：
+  - output 資料夾：最終 PDF
+  - error 資料夾：如有檔案，打開同名 .error.txt 看原因，處理後把 PDF 及索引檔放回 input
+  - log 資料夾：process_log_日期.csv，用 Excel 打開，可看每個檔案頁數、所用模型、
+    信心分數、耗時、成功或錯誤
+  常見錯誤：
+  - 「找不到同名索引檔」：檢查 Kofax 索引檔設定及命名
+  - 「輸出資料夾已有同名檔案」：檔名重複，確認後刪除舊檔或在 config.ini 設 overwrite = yes
+
+五、設定檔重點（config.ini）
+  [ocr] enabled = no      保留 Kofax 自己的 OCR，只加繁簡轉換層（Kofax 需開 OCR 繁體）
+  [cover] enabled = no    不加封面
+  [cover] line1 / title   封面上方的公司名稱及標題
+  [cover_fields]          封面顯示哪些索引欄位及次序
+  [fonts]                 封面及文字層字型，預設用 Windows 內置的微軟正黑體／新宋體
+
+六、內含元件及授權
+  Python 3.12（PSF）、Tesseract OCR 5.5 及繁簡語言模型（Apache 2.0）、
+  PyMuPDF / MuPDF（AGPL 3.0，或向 Artifex 購買商業授權）、OpenCC（Apache 2.0）、
+  其他 conda-forge 執行庫（各自開源授權）
+  * PyMuPDF 屬 AGPL 授權。本工具只在項目內部使用，如貴行法務或 IT 對 AGPL 有要求，
+    可改購 Artifex 商業授權，程式不需修改。
+
+七、版本
+  v1.0（2026-12-18）首個版本

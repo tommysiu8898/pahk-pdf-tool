@@ -1,0 +1,60 @@
+name: Build and test on Windows
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build/build_bundle.sh "$PWD/dist" 1.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: dist/*.zip
+          retention-days: 14
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+      - name: Unzip to C:\PAHK_Tool
+        shell: pwsh
+        run: |
+          Expand-Archive -Path (Get-ChildItem *.zip).FullName -DestinationPath C:\ -Force
+          Get-ChildItem C:\PAHK_Tool
+      - name: Self test via Self_Test.bat
+        shell: pwsh
+        run: |
+          cmd /c "echo.| C:\PAHK_Tool\Self_Test.bat" | Tee-Object -FilePath selftest.txt
+          if (-not (Select-String -Path selftest.txt -Pattern "自我測試通過" -Encoding utf8)) { throw "self test failed" }
+      - name: Real run with default config (D:\PAHK folders) via Run_Once.bat
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force D:\PAHK\1_Kofax_Export | Out-Null
+          Copy-Item C:\PAHK_Tool\sample\* D:\PAHK\1_Kofax_Export\
+          cmd /c "echo.| C:\PAHK_Tool\Run_Once.bat" | Tee-Object once.txt
+          Get-ChildItem -Recurse D:\PAHK | Select-Object FullName, Length
+          Get-Content D:\PAHK\logs\*.csv
+          if (-not (Get-ChildItem D:\PAHK\2_Final_PDF\*.pdf)) { throw "no output pdf" }
+          if (Get-ChildItem D:\PAHK\9_Error -ErrorAction SilentlyContinue) { throw "errors produced" }
+      - name: Verify output (search both scripts, cover page, fonts)
+        shell: cmd
+        run: |
+          set "PATH=C:\PAHK_Tool\runtime;C:\PAHK_Tool\runtime\Library\bin;%PATH%"
+          C:\PAHK_Tool\runtime\python.exe -X utf8 -c "import os,sys;sys.path.insert(0,r'C:\PAHK_Tool\app');import pahk_tool;import pymupdf as f;import glob;p=glob.glob(r'D:\PAHK\2_Final_PDF\*.pdf')[0];d=f.open(p);print('pages',d.page_count);print('cover:',d[0].get_text()[:300]);hits={q:[i for i in range(d.page_count) if d[i].search_for(q)] for q in ['开户申请表','開戶申請表','广州恒信贸易有限公司','廣州恆信貿易有限公司','PAHK-ZH-2026-0002']};print(hits);print('fonts',[x[3] for x in d.get_page_fonts(0)]);sys.exit(0 if all(hits.values()) else 1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: output-${{ matrix.os }}
+          path: |
+            D:\PAHK\2_Final_PDF
+            D:\PAHK\logs
+            D:\PAHK\9_Error
+            selftest.txt
