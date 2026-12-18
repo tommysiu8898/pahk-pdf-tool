@@ -13,8 +13,8 @@ MAMBA_ROOT_PREFIX="$WORK/mmroot" "$WORK/micromamba" create -y -p "$T/runtime" --
 # keep only needed OCR models, drop headers / static libs
 find "$T/runtime/share/tessdata" -maxdepth 1 -name '*.traineddata' ! -name 'chi_sim.traineddata' ! -name 'chi_tra.traineddata' ! -name 'eng.traineddata' ! -name 'osd.traineddata' -delete
 rm -rf "$T/runtime/Library/include" "$T/runtime/pkgs"; rm -f "$T"/runtime/Library/lib/*.lib
-pip download -q --no-deps --only-binary=:all: opencc-python-reimplemented==0.1.7 -d "$WORK/whl"
-python3 -c "import zipfile,glob,sys;zipfile.ZipFile(glob.glob(sys.argv[1]+'/*.whl')[0]).extractall(sys.argv[2])" "$WORK/whl" "$T/runtime/Lib/site-packages"
+pip download -q --no-deps --only-binary=:all: opencc-python-reimplemented==0.1.7 pystray==0.19.5 six==1.17.0 -d "$WORK/whl"
+python3 -c "import zipfile,glob,sys;[zipfile.ZipFile(w).extractall(sys.argv[2]) for w in glob.glob(sys.argv[1]+'/*.whl')]" "$WORK/whl" "$T/runtime/Lib/site-packages"
 find "$T/runtime" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp -r "$HERE/bundle/." "$T/"
 mkdir -p "$OUT"

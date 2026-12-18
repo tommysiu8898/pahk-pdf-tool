@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-PAHK PDF 後處理工具 v1.0
+PAHK PDF 後處理工具 v1.1
 平安銀行（香港）開戶文件掃描項目 — Kofax Express 匯出後處理
 
 功能
@@ -29,7 +29,7 @@ if os.name == 'nt':                       # 讓 Python 找到隨附 runtime 的 
 import pymupdf as fitz
 import opencc
 
-VERSION = '1.0'
+VERSION = '1.1'
 T2S, S2T = opencc.OpenCC('t2s'), opencc.OpenCC('s2t')
 
 
@@ -344,13 +344,16 @@ def candidates(cp, stable_seconds=0):
         yield p, idx
 
 
-def run_once(cp, stable_seconds=0):
+def run_once(cp, stable_seconds=0, on_event=None, stop=None):
+    emit = on_event or (lambda kind, row: None)
     out_dir, done_dir, err_dir = (cp.get('folders', k) for k in ('output', 'done', 'error'))
     for d in (out_dir, done_dir, err_dir):
         os.makedirs(d, exist_ok=True)
     need_idx = cfg_bool(cp, 'input', 'require_index', True) and cfg_bool(cp, 'cover', 'enabled', True)
     count = 0
     for src, idx in list(candidates(cp, stable_seconds)):
+        if stop is not None and stop.is_set():
+            break
         name = os.path.splitext(os.path.basename(src))[0] + '.pdf'
         row = {'time': f'{datetime.datetime.now():%Y-%m-%d %H:%M:%S}', 'file': os.path.basename(src)}
         out_path = os.path.join(out_dir, name)
@@ -362,6 +365,7 @@ def run_once(cp, stable_seconds=0):
             if os.path.exists(out_path) and not cfg_bool(cp, 'output', 'overwrite', False):
                 raise RuntimeError('輸出資料夾已有同名檔案（如要覆蓋，在 config.ini 設 overwrite = yes）')
             print(f'處理中：{os.path.basename(src)} ...', flush=True)
+            emit('start', dict(row))
             with tempfile.TemporaryDirectory() as tmp:
                 row.update(process_file(src, out_path, cp, idx, tmp))
             row['status'] = 'OK'
@@ -374,6 +378,7 @@ def run_once(cp, stable_seconds=0):
             with open(os.path.join(err_dir, os.path.basename(src) + '.error.txt'), 'w', encoding='utf-8') as f:
                 f.write(traceback.format_exc())
         write_log(cp, row)
+        emit('done', dict(row))
         count += 1
     return count
 

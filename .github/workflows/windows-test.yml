@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash build/build_bundle.sh "$PWD/dist" 1.0
+      - run: bash build/build_bundle.sh "$PWD/dist" 1.1
       - uses: actions/upload-artifact@v4
         with:
           name: bundle
@@ -71,13 +71,24 @@ jobs:
           $t = Measure-Command { cmd /c "echo.| C:\PAHK_Tool\Run_Once.bat" | Tee-Object speed.txt }
           Write-Host ("20 pages took {0:N1} s, {1:N2} s/page" -f $t.TotalSeconds, ($t.TotalSeconds/20))
           if (-not (Test-Path D:\PAHK\2_Final_PDF\SPEED-0020.pdf)) { throw "speed test failed" }
+      - name: GUI test (window + tray + watch) and screenshot
+        shell: pwsh
+        run: |
+          Copy-Item "C:\PAHK_Tool\sample\*.pdf" "D:\PAHK\1_Kofax_Export\GUI-0001.pdf"
+          Copy-Item "C:\PAHK_Tool\sample\*.xml" "D:\PAHK\1_Kofax_Export\GUI-0001.xml"
+          C:\PAHK_Tool\runtime\python.exe -X utf8 -c "import sys;sys.path.insert(0,r'C:\PAHK_Tool\app');import pahk_gui as g;print('HAS_TRAY',g.HAS_TRAY);import os;l=os.path.join(os.environ['TEMP'],'t.lnk');g.make_shortcut(l,'--start --minimized');print('lnk',os.path.exists(l))"
+          $p = Start-Process C:\PAHK_Tool\runtime\python.exe -ArgumentList '-X','utf8','C:\PAHK_Tool\app\pahk_gui.py','--start','--gui-test',"$PWD\gui.png",'--wait-file','GUI-0001.pdf' -PassThru -Wait -RedirectStandardOutput gui.txt -RedirectStandardError gui_err.txt
+          Get-Content gui.txt; Get-Content gui_err.txt
+          Write-Host "exit $($p.ExitCode)"
+          if (Test-Path gui.png) { Write-Host "PNG_BEGIN"; [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\gui.png")) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Host "PNG:$_" }; Write-Host "PNG_END" }
+          if (-not (Select-String -Path gui.txt -Pattern "GUI_TEST OK")) { throw "GUI test failed" }
       - name: Collect outputs
         if: always()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force results | Out-Null
           Copy-Item -Recurse -ErrorAction SilentlyContinue D:\PAHK\2_Final_PDF, D:\PAHK\logs, D:\PAHK\9_Error results\
-          Copy-Item -ErrorAction SilentlyContinue selftest.txt, once.txt, watch.txt, speed.txt results\
+          Copy-Item -ErrorAction SilentlyContinue selftest.txt, once.txt, watch.txt, speed.txt, gui.txt, gui.png results\
       - uses: actions/upload-artifact@v4
         if: always()
         with:
