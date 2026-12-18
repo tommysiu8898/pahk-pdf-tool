@@ -18,5 +18,16 @@ python3 -c "import zipfile,glob,sys;zipfile.ZipFile(glob.glob(sys.argv[1]+'/*.wh
 find "$T/runtime" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp -r "$HERE/bundle/." "$T/"
 mkdir -p "$OUT"
-(cd "$WORK" && zip -qr -9 "$OUT/PAHK_PDF_Tool_v${VER}_win64.zip" PAHK_Tool)
+# Python zipfile marks non-ASCII names as UTF-8 (flag 0x800) so Windows Explorer extracts them correctly
+python3 - "$WORK" "$OUT/PAHK_PDF_Tool_v${VER}_win64.zip" <<'PY'
+import os, sys, zipfile
+root, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for d, _, files in os.walk(os.path.join(root, 'PAHK_Tool')):
+        for f in sorted(files):
+            full = os.path.join(d, f)
+            z.write(full, os.path.relpath(full, root))
+bad = [i.filename for i in zipfile.ZipFile(out).infolist() if not i.filename.isascii() and not i.flag_bits & 0x800]
+assert not bad, bad
+PY
 echo "built $OUT/PAHK_PDF_Tool_v${VER}_win64.zip"

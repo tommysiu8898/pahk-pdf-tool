@@ -392,6 +392,8 @@ def run_watch(cp):
 
 def selftest(cp):
     sample = os.path.join(ROOT_DIR, 'sample')
+    if not os.path.isdir(sample) or not os.listdir(sample):
+        print(f'自我測試失敗：{sample} 是空的，請放入樣本 PDF 及同名 XML'); return 1
     with tempfile.TemporaryDirectory() as tmp:
         for k, sub in (('input', 'in'), ('output', 'out'), ('done', 'done'), ('error', 'err'), ('log', 'log')):
             os.makedirs(os.path.join(tmp, sub))
