@@ -236,9 +236,12 @@ def process_file(src, out_path, cp, index_path, tmp):
     n = doc.page_count
     page_models = []
 
-    for pno in range(n):
-        page = doc[pno]
-        if do_ocr:
+    # 第一步：逐頁輸出影像；第二步：多頁同時 OCR（每頁跑繁、簡兩個模型）
+    ocr_res = {}
+    if do_ocr:
+        pngs, scales = [], []
+        for pno in range(n):
+            page = doc[pno]
             page.clean_contents()
             # 移除既有文字層（例如 Kofax 已做的 OCR），只保留影像
             if page.get_text('text').strip() and cfg_bool(cp, 'ocr', 'replace_existing_text', True):
@@ -248,12 +251,24 @@ def process_file(src, out_path, cp, index_path, tmp):
             pix = page.get_pixmap(dpi=dpi)
             png = os.path.join(tmp, f'p{pno}.png')
             pix.save(png)
-            with ThreadPoolExecutor(len(models)) as ex:
-                res = dict(zip(models, ex.map(lambda m: tesseract_tsv(png, m, dpi), models)))
+            pngs.append(png)
+            scales.append((page.rect.width / pix.width, page.rect.height / pix.height))
+            del pix
+        workers = cp.getint('ocr', 'workers', fallback=0) or max(1, (os.cpu_count() or 2) // 2)
+        jobs = [(pno, m) for pno in range(n) for m in models]
+        with ThreadPoolExecutor(max(1, workers * len(models))) as ex:
+            outs = list(ex.map(lambda j: tesseract_tsv(pngs[j[0]], j[1], dpi), jobs))
+        for (pno, m), ws in zip(jobs, outs):
+            ocr_res.setdefault(pno, {})[m] = ws
+
+    for pno in range(n):
+        page = doc[pno]
+        if do_ocr:
+            res = ocr_res[pno]
             score = {m: (sum(w['conf'] for w in ws) / len(ws) if ws else 0) for m, ws in res.items()}
             best = max(score, key=score.get)
             page_models.append(f'{best}:{score[best]:.0f}')
-            sx, sy = page.rect.width / pix.width, page.rect.height / pix.height
+            sx, sy = scales[pno]
             page.insert_font(fontname='ocr', fontbuffer=font.buffer)
             for text, (x0, y0, x1, y1) in words_to_lines(res[best]):
                 r = fitz.Rect(x0 * sx, y0 * sy, x1 * sx, y1 * sy)

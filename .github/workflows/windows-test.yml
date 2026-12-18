@@ -61,13 +61,23 @@ jobs:
           taskkill /T /F /PID $p.Id | Out-Null
           Get-Content watch.txt -Encoding utf8
           if (-not $ok) { throw "watch mode did not produce output" }
+      - name: Speed test with a 20-page document
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\PAHK_Tool\runtime;C:\PAHK_Tool\runtime\Library\bin;$env:PATH"
+          C:\PAHK_Tool\runtime\python.exe -X utf8 -c "import glob,pymupdf as f;s=f.open(glob.glob(r'C:\PAHK_Tool\sample\*.pdf')[0]);d=f.open();[d.insert_pdf(s) for _ in range(10)];d.save(r'D:\PAHK\1_Kofax_Export\SPEED-0020.pdf');print('pages',d.page_count)"
+          Copy-Item "C:\PAHK_Tool\sample\*.xml" "D:\PAHK\1_Kofax_Export\SPEED-0020.xml"
+          Write-Host "CPU cores: $env:NUMBER_OF_PROCESSORS"
+          $t = Measure-Command { cmd /c "echo.| C:\PAHK_Tool\Run_Once.bat" | Tee-Object speed.txt }
+          Write-Host ("20 pages took {0:N1} s, {1:N2} s/page" -f $t.TotalSeconds, ($t.TotalSeconds/20))
+          if (-not (Test-Path D:\PAHK\2_Final_PDF\SPEED-0020.pdf)) { throw "speed test failed" }
       - name: Collect outputs
         if: always()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force results | Out-Null
           Copy-Item -Recurse -ErrorAction SilentlyContinue D:\PAHK\2_Final_PDF, D:\PAHK\logs, D:\PAHK\9_Error results\
-          Copy-Item -ErrorAction SilentlyContinue selftest.txt, once.txt, watch.txt results\
+          Copy-Item -ErrorAction SilentlyContinue selftest.txt, once.txt, watch.txt, speed.txt results\
       - uses: actions/upload-artifact@v4
         if: always()
         with:
