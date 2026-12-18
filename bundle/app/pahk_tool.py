@@ -414,6 +414,7 @@ def selftest(cp):
             ok &= hit
             print(f'  搜尋「{q}」：{"找到" if hit else "找不到"}')
         print(f'  共 {doc.page_count} 頁（含封面）')
+        doc.close()                       # Windows：先關閉檔案，暫存資料夾才可刪除
         print('自我測試通過' if ok else '自我測試失敗')
         return 0 if ok else 1
 
